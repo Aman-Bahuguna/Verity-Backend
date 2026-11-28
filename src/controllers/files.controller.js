@@ -7,6 +7,7 @@ import { AppError } from "../utils/AppError.js";
 import { verifyFileSignature } from "../utils/magicBytes.js";
 import { storage } from "../services/storage/index.js";
 import { checkAndConsumeUploadQuota } from "../services/quota.service.js";
+import { checkAndConsumeQueryQuota } from "../services/quota.service.js";
 import { runIngestionPipeline } from "../services/ingestion.service.js";
 import { mlClient } from "../services/mlClient.service.js";
 
@@ -166,4 +167,50 @@ export async function deleteFile(req, res) {
 
   await file.deleteOne();
   return res.json({ ok: true, deletedId: req.params.id });
+}
+
+export async function solveFileQuestionBank(req, res) {
+  const { supportFileIds = [], maxQuestions = 10 } = req.body;
+  const qFile = await File.findOne({ _id: req.params.id, userId: req.user.id }).lean();
+  if (!qFile || qFile.status !== "ready") {
+    throw new AppError("Question bank file not found or not ready.", 404, "FILE_NOT_FOUND");
+  }
+
+  // Rule #6: Verify caller owns every supporting file ID before querying ChromaDB
+  const uniqueSupportIds = [...new Set(supportFileIds)];
+  if (uniqueSupportIds.length > 0) {
+    const checks = await Promise.all(
+      uniqueSupportIds.map((fid) => File.exists({ _id: fid, userId: req.user.id, status: "ready" }))
+    );
+    if (checks.some((found) => !found)) {
+      throw new AppError("One or more supporting study files were not found.", 404, "FILE_NOT_FOUND");
+    }
+  }
+
+  await checkAndConsumeQueryQuota(req.user, "queriesCount");
+  const markdown = qFile.markdownKey ? await storage.readMarkdown(qFile.markdownKey) : undefined;
+  const solved = await mlClient.solveQuestionBank({
+    userId: req.user.id,
+    questionFileId: String(qFile._id),
+    supportFileIds: uniqueSupportIds,
+    markdown,
+    maxQuestions,
+  });
+  return res.json(solved);
+}
+
+export async function evaluateFileRag(req, res) {
+  const file = await File.findOne({ _id: req.params.id, userId: req.user.id }).lean();
+  if (!file || file.status !== "ready") {
+    throw new AppError("Study file not found or not ready.", 404, "FILE_NOT_FOUND");
+  }
+
+  await checkAndConsumeQueryQuota(req.user, "queriesCount");
+  const report = await mlClient.evaluateFile({
+    userId: req.user.id,
+    fileId: String(file._id),
+    fileName: file.originalName,
+    cases: req.body.cases,
+  });
+  return res.json(report);
 }

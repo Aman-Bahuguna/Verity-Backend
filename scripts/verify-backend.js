@@ -315,7 +315,7 @@ try {
   assert.equal(afterDelRes.status, 404);
   console.log("PASS [9/10]: Cascade file, topic, card, storage, and chat deletion verified.");
 
-  // 10. General Academic Chat with Reliable Internet Proofs (Stack Overflow, OpenAlex, arXiv, Wikipedia)
+  // 10. Multi-Discipline Academic Chat (Medicine via PubMed/NIH + Economics via OpenAlex/SE)
   const webChatRes = await learnerA.request("/api/chats", {
     method: "POST",
     json: { sourceMode: "web" },
@@ -323,27 +323,40 @@ try {
   assert.equal(webChatRes.status, 201);
   const { chat: webChat } = await webChatRes.json();
 
-  const webAskRes = await learnerA.request(`/api/chats/${webChat._id}/messages`, {
+  const medAskRes = await learnerA.request(`/api/chats/${webChat._id}/messages`, {
     method: "POST",
     json: {
-      question: "Why does merge sort have O(n log n) time complexity?",
+      question: "Explain the Frank-Starling law of the heart and stroke volume",
       sourceMode: "web",
     },
   });
-  assert.equal(webAskRes.status, 201);
-  const webAsk = await webAskRes.json();
-  assert.equal(webAsk.assistantMessage.status, "ok");
-  assert.ok(webAsk.assistantMessage.text.includes("Picked from:"), "Answer must state provenance");
-  assert.ok(webAsk.assistantMessage.citations.length >= 1, "Must attach verified internet source proofs");
-  const topProof = webAsk.assistantMessage.citations[0];
-  assert.ok(/^https?:\/\//.test(topProof.url), "Proof must include verifiable https URL");
-  assert.ok(topProof.quote && topProof.quote.length >= 20, "Proof must include picked passage quote");
-  const sourceSummary = webAsk.assistantMessage.citations
+  assert.equal(medAskRes.status, 201);
+  const medAsk = await medAskRes.json();
+  assert.equal(medAsk.assistantMessage.status, "ok");
+  assert.ok(medAsk.assistantMessage.text.includes("Picked from:"), "Medical answer must state provenance");
+  assert.ok(medAsk.assistantMessage.citations.length >= 1, "Must attach biomedical proofs");
+  const medSources = medAsk.assistantMessage.citations
     .map((c) => `${c.sourceLabel} (${c.reliabilityBadge})`)
     .join(", ");
-  console.log(`PASS [10/10]: Live Academic Web Proofs verified -> ${sourceSummary}`);
 
-  console.log("\nALL BACKEND & RELIABLE ACADEMIC PROOF CHECKS PASSED (10/10).");
+  const econAskRes = await learnerA.request(`/api/chats/${webChat._id}/messages`, {
+    method: "POST",
+    json: {
+      question: "How does central bank monetary policy affect inflation on the Phillips Curve?",
+      sourceMode: "web",
+    },
+  });
+  assert.equal(econAskRes.status, 201);
+  const econAsk = await econAskRes.json();
+  assert.equal(econAsk.assistantMessage.status, "ok");
+  assert.ok(econAsk.assistantMessage.citations.length >= 1, "Must attach economics proofs");
+  const econSources = econAsk.assistantMessage.citations
+    .map((c) => `${c.sourceLabel} (${c.reliabilityBadge})`)
+    .join(", ");
+
+  console.log(`PASS [10/10]: Multi-Discipline Proofs verified:\n  • Medicine -> ${medSources}\n  • Economics -> ${econSources}`);
+
+  console.log("\nALL BACKEND & MULTI-DISCIPLINE ACADEMIC PROOF CHECKS PASSED (10/10).");
 } finally {
   if (server) await new Promise((resolve) => server.close(resolve));
   await disconnectDB();

@@ -1,5 +1,6 @@
-import { searchStackOverflow } from "./stackOverflow.source.js";
+import { searchStackExchangeNetwork } from "./stackOverflow.source.js";
 import { searchWikipedia } from "./wikipedia.source.js";
+import { searchPubMed } from "./pubmed.source.js";
 import { searchArxivPapers, searchOpenAlexPapers } from "./researchPapers.source.js";
 import { synthesizeGroundedAcademicAnswer } from "./answerSynthesizer.js";
 
@@ -7,6 +8,12 @@ import { synthesizeGroundedAcademicAnswer } from "./answerSynthesizer.js";
 const QUERY_CACHE = new Map();
 const CACHE_TTL_MS = 10 * 60 * 1000;
 const MAX_CACHE_ENTRIES = 200;
+
+const BIOMED_PSYCH_REGEX =
+  /\b(medical|medicine|clinical|disease|syndrome|patient|therapy|drug|pharmacology|anatomy|physiology|heart|brain|neuron|cell|dna|rna|gene|crispr|protein|enzyme|virus|bacteria|immune|cancer|diabetes|hormone|metabolism|psychology|cognitive|nursing|pathology|surgery|vaccine)\b/i;
+
+const STEM_PREPRINT_REGEX =
+  /\b(physics|quantum|relativity|math|theorem|calculus|matrix|eigen|statistics|probability|econometrics|neural|algorithm|complexity|thermodynamics|astrophysics)\b/i;
 
 let testMockResolver = null;
 export function setAcademicWebTestResolver(fn) {
@@ -42,12 +49,21 @@ export async function retrieveTrustedWebProofs(question) {
   const cached = getCachedWebSources(normalizedKey);
   if (cached) return cached;
 
-  const settled = await Promise.allSettled([
-    searchStackOverflow(question, 2),
-    searchWikipedia(question, 2),
+  const tasks = [
+    // Universal across all fields: Humanities, Law, Economics, Sciences, Medicine, Arts, Engineering
     searchOpenAlexPapers(question, 2),
-    searchArxivPapers(question, 1),
-  ]);
+    searchWikipedia(question, 2),
+    searchStackExchangeNetwork(question, 2),
+  ];
+
+  if (BIOMED_PSYCH_REGEX.test(question)) {
+    tasks.push(searchPubMed(question, 2));
+  }
+  if (STEM_PREPRINT_REGEX.test(question)) {
+    tasks.push(searchArxivPapers(question, 1));
+  }
+
+  const settled = await Promise.allSettled(tasks);
 
   const merged = [];
   const seenUrls = new Set();

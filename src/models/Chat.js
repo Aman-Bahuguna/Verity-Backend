@@ -5,7 +5,15 @@ const citationSchema = new mongoose.Schema(
     refNumber: { type: Number, min: 1 },
     sourceType: {
       type: String,
-      enum: ["stackoverflow", "wikipedia", "openalex", "arxiv", "uploaded_file"],
+      enum: [
+        "pubmed",
+        "openalex",
+        "stackexchange",
+        "stackoverflow",
+        "arxiv",
+        "wikipedia",
+        "uploaded_file",
+      ],
       default: "uploaded_file",
     },
     sourceLabel: { type: String, trim: true }, // e.g. "Stack Overflow", "OpenAlex Peer-Reviewed", "Uploaded Notes"

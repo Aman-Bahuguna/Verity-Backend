@@ -128,3 +128,84 @@ export async function toggleCardLearned(req, res) {
     },
   });
 }
+
+export async function getTopicSummary(req, res) {
+  const topic = await Topic.findOne({ _id: req.params.id, userId: req.user.id });
+  if (!topic) {
+    throw new AppError("Topic not found.", 404, "TOPIC_NOT_FOUND");
+  }
+  const file = await File.findOne({ _id: topic.fileId, userId: req.user.id }).lean();
+  if (!file || file.status !== "ready") {
+    throw new AppError("Parent study file is unavailable.", 404, "FILE_NOT_FOUND");
+  }
+
+  // Rule #12: Serve cached summary from MongoDB at 0 LLM cost
+  if (topic.summaryCache) {
+    return res.json({ topicId: topic._id, cached: true, ...topic.summaryCache });
+  }
+
+  await checkAndConsumeQueryQuota(req.user, "queriesCount");
+  const markdown = file.markdownKey ? await storage.readMarkdown(file.markdownKey) : "";
+  const summary = await mlClient.summarizeTopic({
+    userId: req.user.id,
+    fileId: String(file._id),
+    topicName: topic.name,
+    startPage: topic.startPage,
+    endPage: topic.endPage,
+    markdown,
+  });
+
+  topic.summaryCache = summary;
+  await topic.save();
+  return res.json({ topicId: topic._id, cached: false, ...summary });
+}
+
+export async function createTopicQuiz(req, res) {
+  const { count = 5 } = req.body;
+  const topic = await Topic.findOne({ _id: req.params.id, userId: req.user.id });
+  if (!topic) {
+    throw new AppError("Topic not found.", 404, "TOPIC_NOT_FOUND");
+  }
+  const file = await File.findOne({ _id: topic.fileId, userId: req.user.id }).lean();
+  if (!file || file.status !== "ready") {
+    throw new AppError("Parent study file is unavailable.", 404, "FILE_NOT_FOUND");
+  }
+
+  if (topic.quizCache?.questions?.length >= count) {
+    return res.json({
+      topicId: topic._id,
+      cached: true,
+      questions: topic.quizCache.questions.slice(0, count),
+    });
+  }
+
+  await checkAndConsumeQueryQuota(req.user, "queriesCount");
+  const markdown = file.markdownKey ? await storage.readMarkdown(file.markdownKey) : "";
+  const quiz = await mlClient.generateQuiz({
+    userId: req.user.id,
+    fileId: String(file._id),
+    topicName: topic.name,
+    startPage: topic.startPage,
+    endPage: topic.endPage,
+    count,
+    markdown,
+  });
+
+  topic.quizCache = quiz;
+  await topic.save();
+  return res.json({ topicId: topic._id, cached: false, questions: quiz.questions || [] });
+}
+
+export async function submitAnswerFeedback(req, res) {
+  const { fileId, helpful } = req.body;
+  const file = await File.findOne({ _id: fileId, userId: req.user.id }).lean();
+  if (!file) {
+    throw new AppError("Study file not found.", 404, "FILE_NOT_FOUND");
+  }
+  const result = await mlClient.recordFeedback({
+    userId: req.user.id,
+    fileId: String(file._id),
+    helpful,
+  });
+  return res.json(result);
+}

@@ -290,4 +290,68 @@ export const mlClient = {
     }
     return callFastApi(`/files/${encodeURIComponent(fileId)}?userId=${encodeURIComponent(userId)}`, "DELETE");
   },
+
+  async generateQuiz({ userId, fileId, topicName, startPage, endPage, count = 5, markdown = "" }) {
+    if (env.ML_MOCK_MODE) {
+      const { cards } = localMarkdownEngine.generateCards({ topicName, startPage, endPage, markdown });
+      return {
+        questions: cards.slice(0, count).map((c, idx) => ({
+          question: c.question,
+          options: [
+            c.answer.slice(0, 160),
+            "Unrelated external claim not present in uploaded notes.",
+            "Discards all stored elements without ordering guarantees.",
+            "Executes only via manual hardware interrupts.",
+          ],
+          correctIndex: 0,
+          explanation: `${c.answer.slice(0, 180)} [p.${c.sourcePage}]`,
+          difficulty: ["easy", "medium", "hard"][idx % 3],
+          sourcePage: c.sourcePage,
+        })),
+      };
+    }
+    return callFastApi("/quiz", "POST", { userId, fileId, topicName, startPage, endPage, count });
+  },
+
+  async summarizeTopic({ userId, fileId, topicName, startPage, endPage, markdown = "" }) {
+    if (env.ML_MOCK_MODE) {
+      const { cards } = localMarkdownEngine.generateCards({ topicName, startPage, endPage, markdown });
+      return {
+        title: topicName || "Revision Cheat-Sheet",
+        summary: cards.map((c) => `${c.answer} [p.${c.sourcePage}]`).slice(0, 2).join(" "),
+        keyTakeaways: cards.map((c) => ({ point: c.answer.slice(0, 180), page: c.sourcePage })),
+        glossary: [],
+        studyStats: { wordCount: markdown.split(/\s+/).length, estimatedReadMinutes: 2, pageSpan: `${startPage}-${endPage}` },
+      };
+    }
+    return callFastApi("/summarize", "POST", { userId, fileId, topicName, startPage, endPage });
+  },
+
+  async askMulti({ userId, fileIds, question, history = [] }) {
+    return callFastApi("/ask/multi", "POST", { userId, fileIds, question, history });
+  },
+
+  async solveQuestionBank({ userId, questionFileId, supportFileIds = [], markdown, maxQuestions = 10 }) {
+    return callFastApi("/question-bank", "POST", {
+      userId,
+      questionFileId,
+      supportFileIds,
+      markdown,
+      maxQuestions,
+    });
+  },
+
+  async evaluateFile({ userId, fileId, fileName, cases }) {
+    return callFastApi("/evaluate", "POST", { userId, fileId, fileName, cases });
+  },
+
+  async recordFeedback({ userId, fileId, helpful }) {
+    if (env.ML_MOCK_MODE) return { status: "recorded", helpful };
+    return callFastApi("/feedback", "POST", { userId, fileId, helpful });
+  },
+
+  async getMetrics() {
+    if (env.ML_MOCK_MODE) return { mode: "mock" };
+    return callFastApi("/metrics", "GET");
+  },
 };

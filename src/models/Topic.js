@@ -20,6 +20,8 @@ const topicSchema = new mongoose.Schema(
     endPage: { type: Number, required: true, min: 1 },
     cardCount: { type: Number, default: 0, min: 0 },
     cardsGenerated: { type: Boolean, default: false },
+    summaryCache: { type: mongoose.Schema.Types.Mixed, default: null },
+    quizCache: { type: mongoose.Schema.Types.Mixed, default: null },
   },
   { timestamps: true }
 );

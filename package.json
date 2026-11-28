@@ -8,6 +8,7 @@
     "dev": "nodemon src/index.js",
     "start": "node src/index.js",
     "test:api": "node scripts/verify-backend.js",
+    "test:e2e-ml": "node scripts/verify-e2e-ml.js",
     "audit:prod": "NODE_ENV=production node scripts/audit-prod.js"
   },
   "dependencies": {

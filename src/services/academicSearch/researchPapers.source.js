@@ -9,7 +9,7 @@ const USER_AGENT = "VerityAcademicAssistant/1.0 (Educational RAG Research Tool)"
 export async function searchOpenAlexPapers(query, limit = 2) {
   const url =
     `https://api.openalex.org/works?search=${encodeURIComponent(query)}` +
-    `&per-page=${limit}&select=id,title,doi,publication_year,cited_by_count,primary_location,abstract_inverted_index,authorships`;
+    `&per-page=${limit}&select=id,title,doi,publication_year,cited_by_count,primary_location,primary_topic,abstract_inverted_index,authorships`;
 
   const res = await fetch(url, {
     headers: { "User-Agent": USER_AGENT, Accept: "application/json" },
@@ -29,18 +29,25 @@ export async function searchOpenAlexPapers(query, limit = 2) {
       }
 
       const firstAuthor = w.authorships?.[0]?.author?.display_name || "Academic Authors";
+      const journal = w.primary_location?.source?.display_name;
+      const fieldName = w.primary_topic?.field?.display_name || w.primary_topic?.display_name;
       const cited = w.cited_by_count || 0;
 
       return {
         sourceType: "openalex",
-        sourceLabel: "OpenAlex Peer-Reviewed Paper",
+        sourceLabel: fieldName ? `Peer-Reviewed · ${fieldName}` : "OpenAlex Peer-Reviewed Journal",
         title: w.title,
         url: targetUrl,
-        author: w.authorships?.length > 1 ? `${firstAuthor} et al.` : firstAuthor,
+        author: [
+          w.authorships?.length > 1 ? `${firstAuthor} et al.` : firstAuthor,
+          journal,
+        ]
+          .filter(Boolean)
+          .join(" — "),
         publishedYear: w.publication_year || null,
         reliabilityBadge: `Peer-Reviewed · Cited by ${cited}`,
         quote: abstract.length > 560 ? `${abstract.slice(0, 557)}...` : abstract,
-        score: 0.9 + Math.min(0.05, cited / 2000),
+        score: 0.91 + Math.min(0.05, cited / 2000),
       };
     })
     .filter(Boolean);

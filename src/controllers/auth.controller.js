@@ -87,7 +87,7 @@ export async function logout(_req, res) {
   res.clearCookie(SESSION_COOKIE_NAME, {
     httpOnly: true,
     secure: env.isProd,
-    sameSite: "lax",
+    sameSite: env.isProd ? "none" : "lax",
     path: "/",
   });
   return res.json({ ok: true });

@@ -6,12 +6,12 @@ export const CSRF_COOKIE_NAME = "verity_csrf_nonce";
 
 const SEVEN_DAYS_MS = 7 * 24 * 60 * 60 * 1000;
 
-// Rule #18: HttpOnly, SameSite=Lax, and Secure in production
+// Rule #18: HttpOnly, SameSite=None+Secure in production (cross-origin Vercel <-> Render), Lax in dev
 export function getSessionCookieOptions() {
   return {
     httpOnly: true,
     secure: env.isProd,
-    sameSite: "lax",
+    sameSite: env.isProd ? "none" : "lax",
     path: "/",
     maxAge: SEVEN_DAYS_MS,
   };
@@ -21,7 +21,7 @@ export function getCsrfCookieOptions() {
   return {
     httpOnly: true,
     secure: env.isProd,
-    sameSite: "lax",
+    sameSite: env.isProd ? "none" : "lax",
     path: "/",
     maxAge: SEVEN_DAYS_MS,
   };

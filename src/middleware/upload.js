@@ -12,15 +12,20 @@ const uploader = multer({
 });
 
 // Rule #13: Enforce strict 20 MB upload limit before magic-byte verification
-export function singleStudyUpload(req, res, next) {
-  uploader.single("file")(req, res, (err) => {
-    if (!err) return next();
-    if (err instanceof multer.MulterError) {
-      if (err.code === "LIMIT_FILE_SIZE") {
-        return next(new AppError("File exceeds maximum allowed size of 20 MB.", 400, "FILE_TOO_LARGE"));
+function makeSingleUpload(fieldName) {
+  return function handleUpload(req, res, next) {
+    uploader.single(fieldName)(req, res, (err) => {
+      if (!err) return next();
+      if (err instanceof multer.MulterError) {
+        if (err.code === "LIMIT_FILE_SIZE") {
+          return next(new AppError("File exceeds maximum allowed size of 20 MB.", 400, "FILE_TOO_LARGE"));
+        }
+        return next(new AppError(`Upload error: ${err.message}`, 400, "UPLOAD_ERROR"));
       }
-      return next(new AppError(`Upload error: ${err.message}`, 400, "UPLOAD_ERROR"));
-    }
-    return next(err);
-  });
+      return next(err);
+    });
+  };
 }
+
+export const singleStudyUpload = makeSingleUpload("file");
+export const singleAudioUpload = makeSingleUpload("audio");

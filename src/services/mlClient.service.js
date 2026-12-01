@@ -354,4 +354,45 @@ export const mlClient = {
     if (env.ML_MOCK_MODE) return { mode: "mock" };
     return callFastApi("/metrics", "GET");
   },
+
+  async transcribeAudio({ userId, buffer, filename = "recording.webm", mimetype = "audio/webm", language }) {
+    if (env.ML_MOCK_MODE) {
+      return {
+        text: "Explain the key principles from my uploaded study material.",
+        provider: "mock",
+      };
+    }
+
+    const form = new FormData();
+    const blob = new Blob([buffer], { type: mimetype || "audio/webm" });
+    form.append("file", blob, filename || "recording.webm");
+    if (userId) form.append("userId", String(userId));
+    if (language) form.append("language", String(language));
+
+    const res = await fetch(`${env.ML_SERVICE_URL}/transcribe`, {
+      method: "POST",
+      headers: {
+        "X-Internal-API-Key": env.ML_SERVICE_API_KEY,
+      },
+      body: form,
+      signal: AbortSignal.timeout(45000),
+    });
+
+    if (!res.ok) {
+      const errText = await res.text().catch(() => "");
+      let parsedMsg = "";
+      try {
+        const parsed = JSON.parse(errText);
+        parsedMsg = parsed?.error || parsed?.detail || "";
+      } catch {
+        parsedMsg = errText;
+      }
+      throw new AppError(
+        parsedMsg || `ML Service transcription error (${res.status})`,
+        res.status >= 400 && res.status < 600 ? res.status : 502,
+        "ML_TRANSCRIBE_FAILURE"
+      );
+    }
+    return res.json();
+  },
 };

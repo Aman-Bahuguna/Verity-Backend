@@ -212,3 +212,28 @@ export async function deleteChat(req, res) {
   }
   return res.json({ ok: true, deletedId: req.params.id });
 }
+
+export async function transcribeAudio(req, res) {
+  if (!req.file || !req.file.buffer || req.file.size === 0) {
+    throw new AppError("Audio recording is required.", 400, "AUDIO_REQUIRED");
+  }
+
+  const mime = (req.file.mimetype || "").toLowerCase();
+  if (mime && !mime.startsWith("audio/") && mime !== "video/webm" && mime !== "application/octet-stream") {
+    throw new AppError("Unsupported audio format.", 400, "INVALID_AUDIO_TYPE");
+  }
+
+  const language = typeof req.body?.language === "string" ? req.body.language.trim() : undefined;
+  const result = await mlClient.transcribeAudio({
+    userId: req.user.id,
+    buffer: req.file.buffer,
+    filename: req.file.originalname || "recording.webm",
+    mimetype: req.file.mimetype || "audio/webm",
+    language,
+  });
+
+  return res.json({
+    text: String(result?.text || "").trim(),
+    provider: result?.provider || "ml-service",
+  });
+}
